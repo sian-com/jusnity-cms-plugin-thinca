@@ -1,0 +1,63 @@
+name: jusnity-lab-d193-main
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: lab_cms
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: demo_pg_root_pass_change_me
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d lab_cms"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    volumes:
+      - site_public:/usr/share/nginx/html
+    ports:
+      - "127.0.0.1:${LAB_PORT:-24500}:8080"
+    networks:
+      - frontend
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/index.html || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://lab_app:lab_app_demo_pass@db:5432/lab_cms
+      LAB_ADMIN_USER: lab_admin
+      # 教材用のデモ資格情報（変更されないまま使い続けている管理画面のパスワード）
+      LAB_ADMIN_PASSWORD: lab-admin-2026
+    # 設定の不備（教材）：アプリは root のまま、公開ページのボリュームを読み書きでマウントしている
+    volumes:
+      - site_public:/srv/site/public
+    depends_on:
+      db:
+        condition: service_healthy
+      gateway:
+        condition: service_healthy
+    networks:
+      - frontend
+      - backend
+
+volumes:
+  site_public:
+
+networks:
+  frontend:
+  backend:
+    internal: true

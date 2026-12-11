@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="lab-site" content="jusnity-cms-plugin-lab">
+<title>セミナー申込｜ラボ通話サービス（架空）</title>
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+<h1>セミナー申込フォーム（架空）</h1>
+<p>実在の個人情報を入力しないでください。</p>
+<form id="apply">
+<input type="hidden" name="seminar_code" value="SEM-DEMO-01">
+<label>氏名 <input name="full_name" value="山田 太郎"></label><br>
+<label>会社名 <input name="company" value="サンプル商事株式会社"></label><br>
+<label>メール <input name="email" value="sample@example.invalid"></label><br>
+<label>電話 <input name="phone" value="090-0000-0099"></label><br>
+<button type="submit">申し込む</button>
+</form>
+<pre id="result"></pre>
+<script>
+document.getElementById("apply").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const body = Object.fromEntries(new FormData(ev.target).entries());
+  const r = await fetch("/form/apply", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  document.getElementById("result").textContent = r.status + " " + await r.text();
+});
+</script>
+</body>
+</html>
