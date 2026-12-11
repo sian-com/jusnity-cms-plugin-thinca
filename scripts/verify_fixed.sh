@@ -46,10 +46,20 @@ totp() {
 import base64, hashlib, hmac, struct, sys, time
 secret, shift = sys.argv[1], int(sys.argv[2])
 key = base64.b32decode(secret.upper() + "=" * ((8 - len(secret) % 8) % 8))
-digest = hmac.new(key, struct.pack(">Q", int(time.time() // 30)), hashlib.sha1).digest()
-off = digest[-1] & 0x0F
-code = (int.from_bytes(digest[off:off + 4], "big") & 0x7FFFFFFF) % 1000000
-print(f"{(code + shift) % 1000000:06d}")
+def at(step: int) -> int:
+    digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    off = digest[-1] & 0x0F
+    return (int.from_bytes(digest[off:off + 4], "big") & 0x7FFFFFFF) % 1000000
+step = int(time.time() // 30)
+code = at(step)
+if shift == 0:
+    print(f"{code:06d}")
+else:
+    avoid = {at(step + d) for d in (-1, 0, 1, 2)}
+    cand = (code + shift) % 1000000
+    while cand in avoid:
+        cand = (cand + 1) % 1000000
+    print(f"{cand:06d}")
 PY
 }
 
@@ -273,7 +283,8 @@ import psycopg
 with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
     for label, sql in (("delete_events", "DELETE FROM lab_security_events"),
                        ("update_events", "UPDATE lab_security_events SET kind = 'x'"),
-                       ("delete_notices", "DELETE FROM lab_notifications")):
+                       ("delete_notices", "DELETE FROM lab_notifications"),
+                       ("update_notices", "UPDATE lab_notifications SET channel = 'x'")):
         try:
             conn.execute(sql)
         except psycopg.Error as exc:

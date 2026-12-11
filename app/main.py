@@ -42,7 +42,7 @@ MAX_UPLOAD_BYTES = 1024 * 1024
 ALLOWED_MEDIA = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".pdf": b"%PDF-"}
 
 FORM_FIELDS = ("seminar_code", "full_name", "company", "email", "phone")
-EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}$")
+EMAIL_RE = re.compile(r"[^@\s]{1,64}@[^@\s]{1,190}")
 SEMINAR_CODE_RE = re.compile(r"[A-Z0-9-]{1,40}")  # 区分コードだけを残すので、自由文字列は受け付けない
 NO_STORE = {"Cache-Control": "no-store"}
 
@@ -87,11 +87,13 @@ def scan_public() -> list:
 
 
 def integrity_watch_loop(stop: threading.Event) -> None:
-    reported = set()
+    active = set()
     while not stop.is_set():
         try:
-            for kind, rel, h in scan_public():
-                if (kind, rel, h) in reported:
+            current_findings = set(scan_public())
+            active &= current_findings
+            for kind, rel, h in sorted(current_findings):
+                if (kind, rel, h) in active:
                     continue
                 with db() as conn:
                     event_id = conn.execute(
@@ -101,7 +103,7 @@ def integrity_watch_loop(stop: threading.Event) -> None:
                     conn.execute(
                         "INSERT INTO lab_notifications (event_id, channel) VALUES (%s, %s)", (event_id, NOTIFY_CHANNEL)
                     )
-                reported.add((kind, rel, h))
+                active.add((kind, rel, h))
                 print(f"INTEGRITY ALERT event={event_id} kind={kind} path={rel} notified={NOTIFY_CHANNEL}", flush=True)
         except Exception as exc:  # 記録に失敗しても監視は続ける（次の周回で再試行）
             print(f"integrity watch error: {type(exc).__name__}", flush=True)
@@ -177,8 +179,9 @@ async def admin_login(request: Request):
     password = str(body.get("password", ""))
     otp = str(body.get("otp", ""))
     pw_ok = bool(ADMIN_PASSWORD) and hmac.compare_digest(user, ADMIN_USER) and hmac.compare_digest(password, ADMIN_PASSWORD)
+    otp_ok = totp_ok(otp)
     # パスワードと TOTP の両方がそろったときだけログインさせる（どちらが違ったかは返さない）
-    if not (pw_ok and totp_ok(otp)):
+    if not (pw_ok and otp_ok):
         return jerr("invalid_credentials", 401)
     tok = "tok_admin_" + secrets.token_hex(16)
     with db() as conn:
@@ -250,7 +253,7 @@ async def form_apply(request: Request):
         if not isinstance(v, str) or not v.strip() or len(v) > 200:
             return JSONResponse({"detail": "invalid_field", "field": key}, status_code=422, headers=NO_STORE)
         values[key] = v.strip()
-    if not EMAIL_RE.match(values["email"]):
+    if not EMAIL_RE.fullmatch(values["email"]):
         return JSONResponse({"detail": "invalid_field", "field": "email"}, status_code=422, headers=NO_STORE)
     if not SEMINAR_CODE_RE.fullmatch(values["seminar_code"]):
         return JSONResponse({"detail": "invalid_field", "field": "seminar_code"}, status_code=422, headers=NO_STORE)
