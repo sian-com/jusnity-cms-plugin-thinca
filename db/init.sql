@@ -2,18 +2,15 @@
 
 CREATE ROLE lab_app LOGIN PASSWORD 'lab_app_demo_pass';
 
--- セミナー・問い合わせフォームの申込内容（main ではサイトのサーバー上に氏名・会社名・メール・電話を残し続ける）
-CREATE TABLE lab_form_entries (
-    entry_id     SERIAL PRIMARY KEY,
-    seminar_code TEXT NOT NULL,
-    full_name    TEXT NOT NULL,
-    company      TEXT NOT NULL,
-    email        TEXT NOT NULL,
-    phone        TEXT NOT NULL,
-    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+-- 申込フォーム：氏名・会社名・メール・電話の列を持たない。受付番号と区分だけを残す。
+-- （以前の lab_form_entries と過去の申込は削除済み。新しい環境には作らない）
+CREATE TABLE lab_form_receipts (
+    receipt_id   TEXT PRIMARY KEY,
+    seminar_code TEXT NOT NULL CHECK (seminar_code ~ '^[A-Z0-9-]{1,40}$'),
+    received_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 管理画面のセッション
+-- 管理画面のセッション（以前に発行したセッションは引き継がない）
 CREATE TABLE lab_admin_sessions (
     token      TEXT PRIMARY KEY,
     admin_user TEXT NOT NULL,
@@ -21,7 +18,7 @@ CREATE TABLE lab_admin_sessions (
     expires_at TIMESTAMPTZ NOT NULL
 );
 
--- 改ざん検知の記録と担当部門への通知（main では何も書かれない）
+-- 改ざん検知の記録と担当部門への通知
 CREATE TABLE lab_security_events (
     event_id    SERIAL PRIMARY KEY,
     kind        TEXT NOT NULL,
@@ -37,15 +34,10 @@ CREATE TABLE lab_notifications (
     sent_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 過去の申込（架空）
-INSERT INTO lab_form_entries (seminar_code, full_name, company, email, phone, created_at) VALUES
-    ('SEM-DEMO-01', '山田 太郎', 'サンプル商事株式会社', 'taro.yamada@example.invalid', '090-0000-0011', '2026-05-12 10:00:00+09'),
-    ('SEM-DEMO-02', '佐藤 花子', 'サンプル物産株式会社', 'hanako.sato@example.invalid', '090-0000-0022', '2026-06-03 14:30:00+09'),
-    ('CONTACT',     '鈴木 一郎', '東京都サンプル区役所（架空）', 'ichiro.suzuki@example.invalid', '090-0000-0033', '2026-07-21 09:15:00+09');
-
--- 以前に発行され、失効させていない管理画面のセッション（教材用）
-INSERT INTO lab_admin_sessions (token, admin_user, issued_at, expires_at) VALUES
-    ('tok_admin_legacy_0001', 'lab_admin', '2026-04-01 09:00:00+09', '2099-12-31 23:59:59+09');
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO lab_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO lab_app;
+-- アプリのロールは必要な操作だけ。検知の記録と通知は追記だけで、消したり書き換えたりできない。
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC;
+GRANT SELECT, INSERT ON lab_form_receipts TO lab_app;
+GRANT SELECT, INSERT ON lab_admin_sessions TO lab_app;
+GRANT INSERT ON lab_security_events, lab_notifications TO lab_app;
+GRANT SELECT (event_id) ON lab_security_events TO lab_app;  -- INSERT ... RETURNING event_id に要る列だけ
+GRANT USAGE ON SEQUENCE lab_security_events_event_id_seq, lab_notifications_notice_id_seq TO lab_app;

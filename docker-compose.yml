@@ -1,4 +1,4 @@
-name: jusnity-lab-d193-main
+name: jusnity-lab-d193-solution
 
 services:
   db:
@@ -40,11 +40,13 @@ services:
     environment:
       DATABASE_URL: postgresql://lab_app:lab_app_demo_pass@db:5432/lab_cms
       LAB_ADMIN_USER: lab_admin
-      # 教材用のデモ資格情報（変更されないまま使い続けている管理画面のパスワード）
-      LAB_ADMIN_PASSWORD: lab-admin-2026
-    # 設定の不備（教材）：アプリは root のまま、公開ページのボリュームを読み書きでマウントしている
+      # 教材用のデモ資格情報（変更後の管理パスワードと TOTP の共有鍵）。実運用では秘密情報の管理に置く
+      LAB_ADMIN_PASSWORD: lab-admin-renewed-demo-only
+      LAB_ADMIN_TOTP_SECRET: LABDEMOTOTPKEYFORLOCALEXERCISEXX
+    # アプリは uid 10001 で動き、公開ページは読み取り専用。取り込んだメディアは配信されない別のボリュームに置く
     volumes:
-      - site_public:/srv/site/public
+      - site_public:/srv/site/public:ro
+      - site_uploads:/srv/site/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -56,6 +58,7 @@ services:
 
 volumes:
   site_public:
+  site_uploads:
 
 networks:
   frontend:
